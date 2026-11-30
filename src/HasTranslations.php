@@ -147,6 +147,10 @@ trait HasTranslations
 
     public function fill(array $attributes): static
     {
+        if ($attributes === []) {
+            return parent::fill($attributes);
+        }
+
         $basic        = Arr::except($attributes, $this->translatable());
         $translatable = Arr::only($attributes, $this->translatable());
 

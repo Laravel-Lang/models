@@ -37,9 +37,14 @@ class ModelGenerator extends Generator
         }
     }
 
+    public function load(string $path): void
+    {
+        $this->finish($path);
+    }
+
     protected function finish(string $path): void
     {
-        require $path;
+        require_once $path;
     }
 
     /** @return array{suffix: string, fillable: array<array-key, string>, casts: array<array-key, string>} */

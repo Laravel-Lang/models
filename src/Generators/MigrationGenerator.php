@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace LaravelLang\Models\Generators;
 
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Str;
+use LaravelLang\Exceptions\ModelGenerationException;
 
 use function array_map;
+use function count;
 use function database_path;
+use function glob;
 use function sprintf;
 
 class MigrationGenerator extends Generator
@@ -28,12 +32,20 @@ class MigrationGenerator extends Generator
 
     protected function filename(): string
     {
-        return database_path(sprintf('migrations/%s_create_%s_table.php', $this->now(), $this->getTable()));
+        $table      = $this->getTable();
+        $migrations = glob(database_path("migrations/*_create_{$table}_table.php")) ?: [];
+
+        if (count($migrations) > 1) {
+            throw new ModelGenerationException("Multiple translation migrations already exist for table [$table].");
+        }
+
+        return $migrations[0] ?? database_path(sprintf('migrations/%s_create_%s_table.php', $this->now(), $table));
     }
 
     protected function getTable(): string
     {
-        return $this->translationModel()->getTable();
+        // The companion model can be rendered before it exists on disk.
+        return Str::snake(Str::pluralStudly($this->getModel() . $this->modelSuffix()));
     }
 
     protected function getBaseTable(): string

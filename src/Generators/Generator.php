@@ -47,6 +47,12 @@ abstract class Generator
         }
     }
 
+    /** @return array{string, string} */
+    public function output(): array
+    {
+        return [$this->filename(), $this->make()];
+    }
+
     protected function make(): string
     {
         return TemplateService::replaceFormat(
