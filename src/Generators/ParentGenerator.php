@@ -37,6 +37,11 @@ class ParentGenerator extends Generator
         return $this->path();
     }
 
+    public function original(): string
+    {
+        return $this->template();
+    }
+
     protected function template(): string
     {
         return $this->template ??= $this->readTemplate($this->path());
@@ -90,6 +95,10 @@ class ParentGenerator extends Generator
             $offset    = $tokens[$body]->pos + 1;
             $newLine   = str_contains($source, "\r\n") ? "\r\n" : "\n";
             $insertion = $newLine . '    use \\' . HasTranslations::class . ';';
+
+            if (str_starts_with(substr($source, $offset), $insertion)) {
+                return $source;
+            }
 
             if (! str_starts_with(substr($source, $offset), $newLine)) {
                 $insertion .= $newLine;

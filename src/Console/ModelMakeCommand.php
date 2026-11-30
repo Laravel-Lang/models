@@ -9,11 +9,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use LaravelLang\Config\Services\ModelLangConfig;
 use LaravelLang\Exceptions\InvalidModelCommandInputException;
+use LaravelLang\Exceptions\ModelGenerationException;
 use LaravelLang\Filesystem\Filesystem;
+use LaravelLang\Models\Eloquent\Translation;
+use LaravelLang\Models\Generators\HelperGenerator;
 use LaravelLang\Models\Generators\MigrationGenerator;
 use LaravelLang\Models\Generators\ModelGenerator;
 use LaravelLang\Models\Generators\ParentGenerator;
 use LaravelLang\Models\Services\ClassMapService;
+use LaravelLang\Models\Services\ModelGenerationService;
+use ParseError;
 use ReflectionClass;
 
 use function array_filter;
@@ -56,42 +61,47 @@ final class ModelMakeCommand extends Command
             return self::FAILURE;
         }
 
-        if ($this->hasTranslation($model)) {
+        $translation = $model . app(ModelLangConfig::class)->suffix;
+        $existing    = class_exists($translation);
+
+        if ($existing && ! is_a($translation, Translation::class, true)) {
             warning('The specified model already has a translation repository.');
 
             return self::FAILURE;
         }
 
-        $columns = $this->columns();
+        $columns = $this->columns($existing ? (new $translation)->translatable() : null);
 
-        $this->attachToParent($model, $filesystem);
-        $this->generateModel($model, $columns, $filesystem);
-        $this->generateMigration($model, $columns, $filesystem);
-        $this->generateHelper($model);
+        try {
+            $generator = new ModelGenerator($model, $columns, $filesystem);
+            $companion = $generator->output();
+
+            if ($existing && realpath((string) (new ReflectionClass($translation))->getFileName()) !== realpath($companion[0])) {
+                throw new ModelGenerationException('The specified model already has a translation repository.');
+            }
+
+            $parent = new ParentGenerator($model, [], $filesystem);
+            $source = $parent->output();
+
+            ModelGenerationService::publish([
+                (new MigrationGenerator($model, $columns, $filesystem))->output(),
+                (new HelperGenerator(ltrim($model, '\\'), $columns, $filesystem))->output(),
+                $companion,
+                $source,
+            ], $source[0], $parent->original());
+        } catch (ModelGenerationException|ParseError $exception) {
+            error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+
+        if (! $existing) {
+            $generator->load($companion[0]);
+        }
+
+        $this->components->info('Translation model is ready.');
 
         return self::SUCCESS;
-    }
-
-    /** @param  array<array-key, string>  $columns */
-    protected function generateModel(string $model, array $columns, Filesystem $filesystem): void
-    {
-        (new ModelGenerator($model, $columns, $filesystem))->generate();
-    }
-
-    /** @param  array<array-key, string>  $columns */
-    protected function generateMigration(string $model, array $columns, Filesystem $filesystem): void
-    {
-        (new MigrationGenerator($model, $columns, $filesystem))->generate();
-    }
-
-    protected function attachToParent(string $model, Filesystem $filesystem): void
-    {
-        (new ParentGenerator($model, [], $filesystem))->generate();
-    }
-
-    protected function generateHelper(string $model): void
-    {
-        $this->call(ModelsHelperCommand::class, ['model' => $model]);
     }
 
     protected function model(): ?string
@@ -114,13 +124,11 @@ final class ModelMakeCommand extends Command
         return is_string($model) ? $model : null;
     }
 
-    protected function hasTranslation(string $model): bool
-    {
-        return class_exists($model . app(ModelLangConfig::class)->suffix);
-    }
-
-    /** @return array<array-key, string> */
-    protected function columns(): array
+    /**
+     * @param  array<array-key, string>|null  $existing
+     * @return array<array-key, string>
+     */
+    protected function columns(?array $existing): array
     {
         if ($columns = $this->option('columns')) {
             if (! is_array($columns)) {
@@ -134,6 +142,10 @@ final class ModelMakeCommand extends Command
             }
 
             return $columns;
+        }
+
+        if ($existing !== null) {
+            return $existing;
         }
 
         if ($columns = $this->askColumns()) {

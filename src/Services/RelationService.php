@@ -33,9 +33,7 @@ class RelationService
             return static::setAttributes($model, $item, $locale);
         }
 
-        $class = $translations->getRelated()::class;
-
-        return static::setAttributes($model, new $class, $locale);
+        return static::setAttributes($model, $translations->getRelated()->newInstance(), $locale);
     }
 
     public static function resolveKey(Model $model): void
@@ -43,6 +41,10 @@ class RelationService
         foreach (static::collection($model) as $translation) {
             if (! $translation instanceof Translation) {
                 throw InvalidTranslationsRelationException::expectedTranslationModels();
+            }
+
+            if ($translation->getConnection() !== $model->getConnection()) {
+                throw InvalidTranslationsRelationException::expectedSharedConnection();
             }
 
             $translation->forceFill(['item_id' => $model->getKey()]);

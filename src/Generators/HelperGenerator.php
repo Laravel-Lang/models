@@ -7,8 +7,10 @@ namespace LaravelLang\Models\Generators;
 use Illuminate\Support\Str;
 use LaravelLang\Config\Services\ModelLangConfig;
 
+use function array_filter;
 use function array_map;
 use function hash;
+use function mb_strtolower;
 use function sprintf;
 
 class HelperGenerator extends Generator
@@ -51,7 +53,9 @@ class HelperGenerator extends Generator
     /** @return array<array-key, string> */
     protected function getTranslatable(): array
     {
-        return $this->translationModel()->translatable();
+        return $this->columns !== []
+            ? array_filter($this->columns, static fn (string $column): bool => mb_strtolower($column) !== 'locale')
+            : $this->translationModel()->translatable();
     }
 
     protected function getTranslationModel(): string
