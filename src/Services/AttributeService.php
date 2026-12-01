@@ -23,11 +23,15 @@ class AttributeService
 
     protected ?string $cachedAlias = null;
 
-    /** @param Closure(?string): Translation $translate */
+    /**
+     * @param  Closure(?string): Translation  $translate
+     * @param  (Closure(string): (?Translation))|null  $findTranslation
+     */
     public function __construct(
         protected Model $model,
         protected Closure $translate,
         protected Locale|LocaleData|string|null $locale = null,
+        protected ?Closure $findTranslation = null,
     ) {}
 
     public function validateLocale(): static
@@ -39,12 +43,14 @@ class AttributeService
 
     public function get(string $column): mixed
     {
+        $find = $this->findTranslation ?? $this->translate;
+
         if ($locale = $this->locale()) {
-            return ($this->translate)($locale)->getAttribute($column);
+            return $find($locale)?->getAttribute($column);
         }
 
-        return ($this->translate)($this->currentLocale())->getAttribute($column)
-            ?? ($this->translate)($this->fallbackLocale())->getAttribute($column);
+        return $find($this->currentLocale())?->getAttribute($column)
+            ?? $find($this->fallbackLocale())?->getAttribute($column);
     }
 
     public function set(string $column, mixed $value): Model

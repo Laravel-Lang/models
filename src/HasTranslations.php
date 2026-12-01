@@ -25,6 +25,7 @@ use LaravelLang\Models\Services\AttributeService;
 use LaravelLang\Models\Services\RelationService;
 use LaravelLang\Models\Services\ValidatorService;
 
+use function array_key_exists;
 use function in_array;
 use function is_iterable;
 
@@ -39,6 +40,12 @@ trait HasTranslations
     use HasNames;
     use HasScopes;
     use ModelLoader;
+
+    /** @var SupportCollection<array-key, Translation>|null */
+    protected ?SupportCollection $translationLookupCollection = null;
+
+    /** @var array<string, Translation|null> */
+    protected array $translationLookupCache = [];
 
     /** @return HasMany<Translation, $this> */
     public function translations(): HasMany
@@ -63,7 +70,12 @@ trait HasTranslations
 
     public function setTranslation(string $column, mixed $value, Locale|LocaleData|string|null $locale = null): Model
     {
-        return $this->translationAttribute($column, $locale)->set($column, $value);
+        $attribute = $this->translationAttribute($column, $locale);
+
+        // The set event reads the previous value before applying the change.
+        $this->translationLookupCache = [];
+
+        return $attribute->set($column, $value);
     }
 
     /**
@@ -177,21 +189,49 @@ trait HasTranslations
     {
         $normalized = ($locale ? Locales::fromAlias($locale) : null) ?? Locales::current(false);
 
-        if (! $this->relationLoaded('translations')) {
-            // On first access Eloquent returns the collection before setRelation() keys it by locale.
-            $this->getRelationValue('translations');
-        }
+        unset($this->translationLookupCache[$normalized]);
 
-        return $this->translations->getOrPut(
+        return $this->translationCollection()->getOrPut(
             $normalized,
             fn (): Translation => RelationService::initializeLocale($this, $normalized, $this->translationsRaw()),
         );
+    }
+
+    protected function findTranslation(string $locale): ?Translation
+    {
+        $translations = $this->translationCollection();
+
+        if ($translation = $translations->get($locale)) {
+            return $translation;
+        }
+
+        // Reloading the relation or rolling back a save replaces its collection.
+        if ($this->translationLookupCollection !== $translations) {
+            $this->translationLookupCollection = $translations;
+            $this->translationLookupCache      = [];
+        }
+
+        if (! array_key_exists($locale, $this->translationLookupCache)) {
+            $this->translationLookupCache[$locale] = $this->translationsRaw()->where('locale', $locale)->first();
+        }
+
+        return $this->translationLookupCache[$locale];
+    }
+
+    /** @return SupportCollection<array-key, Translation> */
+    protected function translationCollection(): SupportCollection
+    {
+        // On first access Eloquent returns the collection before setRelation() keys it by locale.
+        $this->getRelationValue('translations');
+
+        return $this->translations;
     }
 
     protected function translationAttribute(string $column, Locale|LocaleData|string|null $locale): AttributeService
     {
         ValidatorService::column($column, $this->isTranslatable($column), $this->translatable(...));
 
-        return (new AttributeService($this, $this->translation(...), $locale))->validateLocale();
+        return (new AttributeService($this, $this->translation(...), $locale, $this->findTranslation(...)))
+            ->validateLocale();
     }
 }
