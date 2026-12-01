@@ -119,6 +119,17 @@ trait ModelLoader
         $this->with[] = 'translations';
     }
 
+    protected function fireModelEvent($event, $halt = true)
+    {
+        if ($event === 'replicating') {
+            // Eloquent shares loaded relations with the replica before notifying listeners.
+            $this->unsetRelation('translations');
+            $this->unsetRelation('translationsRaw');
+        }
+
+        return parent::fireModelEvent($event, $halt);
+    }
+
     protected static function restoreSaveState(Model $model, Model $snapshot): void
     {
         // Eloquent synchronizes its original attributes and keys before the transaction commits.
