@@ -24,6 +24,7 @@ use ReflectionClass;
 use function array_filter;
 use function array_merge;
 use function class_exists;
+use function in_array;
 use function is_a;
 use function is_array;
 use function is_string;
@@ -31,6 +32,7 @@ use function Laravel\Prompts\error;
 use function Laravel\Prompts\select;
 use function Laravel\Prompts\text;
 use function Laravel\Prompts\warning;
+use function mb_strtolower;
 
 final class ModelMakeCommand extends Command
 {
@@ -73,6 +75,8 @@ final class ModelMakeCommand extends Command
         $columns = $this->columns($existing ? (new $translation)->translatable() : null);
 
         try {
+            $this->validateColumns($columns);
+
             $generator = new ModelGenerator($model, $columns, $filesystem);
             $companion = $generator->output();
 
@@ -153,6 +157,26 @@ final class ModelMakeCommand extends Command
         }
 
         return $this->columns;
+    }
+
+    /** @param  array<array-key, string>  $columns */
+    protected function validateColumns(array $columns): void
+    {
+        $seen = [];
+
+        foreach ($columns as $column) {
+            $name = mb_strtolower($column);
+
+            if (in_array($name, ['id', 'item_id', 'locale'], true)) {
+                throw new ModelGenerationException("Column [$column] is reserved for translation tables.");
+            }
+
+            if (isset($seen[$name])) {
+                throw new ModelGenerationException("Column [$column] is listed more than once.");
+            }
+
+            $seen[$name] = true;
+        }
     }
 
     /** @return array<class-string> */
