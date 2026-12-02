@@ -70,12 +70,18 @@ class AttributeService
 
     public function forget(): Model
     {
-        $locale = $this->locale();
+        $locale  = $this->locale();
+        $deleted = ($this->translate)($locale)->delete();
 
-        ($this->translate)($locale)->delete();
+        if ($deleted === false) {
+            return $this->model;
+        }
+
         RelationService::collection($this->model)->forget($locale ?? []);
 
-        $this->eventForget();
+        if ($deleted === true) {
+            $this->eventForget();
+        }
 
         return $this->model;
     }
