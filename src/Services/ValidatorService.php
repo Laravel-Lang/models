@@ -29,7 +29,7 @@ class ValidatorService
 
     public static function locale(Locale|LocaleData|string|null $locale): ?LocaleData
     {
-        if ($locale && ! Locales::isInstalled($locale)) {
+        if ($locale !== null && ! Locales::isInstalled($locale)) {
             throw new UnknownLocaleException($locale);
         }
 
