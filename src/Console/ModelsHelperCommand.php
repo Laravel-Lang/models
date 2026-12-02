@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace LaravelLang\Models\Console;
 
+use Illuminate\Support\Facades\File;
 use DirectoryIterator;
 use Illuminate\Console\Command;
 use LaravelLang\Config\Services\ModelLangConfig;
@@ -20,7 +21,6 @@ use function is_string;
 use function lstat;
 use function ltrim;
 use function realpath;
-use function unlink;
 
 final class ModelsHelperCommand extends Command
 {
@@ -91,7 +91,7 @@ final class ModelsHelperCommand extends Command
 
             $file = $entry->getPathname();
 
-            if (! Filesystem::isLink($file) && ! @unlink($file)) {
+            if (! Filesystem::isLink($file) && ! File::delete($file)) {
                 $this->components->error("Unable to remove the IDE helper file [$file].");
 
                 return false;
