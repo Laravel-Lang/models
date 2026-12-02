@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace LaravelLang\Models\Console;
 
-use Illuminate\Support\Facades\File;
 use DirectoryIterator;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\File;
 use LaravelLang\Config\Services\ModelLangConfig;
 use LaravelLang\Exceptions\InvalidModelCommandInputException;
 use LaravelLang\Filesystem\Filesystem;
