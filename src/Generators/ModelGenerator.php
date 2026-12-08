@@ -6,23 +6,27 @@ namespace LaravelLang\Models\Generators;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Support\Str;
+use LaravelLang\Exceptions\ModelGenerationException;
 use LaravelLang\Filesystem\Filesystem;
+use LaravelLang\Filesystem\ProjectPath;
+use LaravelLang\Models\Services\TemplateService;
 
 use function array_map;
 use function class_exists;
 use function dirname;
 use function pathinfo;
+use function preg_match;
 use function sprintf;
 
 class ModelGenerator extends Generator
 {
     protected string $stub = __DIR__ . '/../../stubs/model.stub';
 
-    protected string $fillable = '\'%s\',';
+    protected string $fillable = '%s,';
 
     protected int $fillablePad = 4;
 
-    protected string $casts = '\'%s\' => TrimStringCast::class,';
+    protected string $casts = '%s => TrimStringCast::class,';
 
     protected int $castsPad = 12;
 
@@ -44,7 +48,7 @@ class ModelGenerator extends Generator
 
     protected function finish(string $path): void
     {
-        require_once $path;
+        require_once app(ProjectPath::class)->resolve($path);
     }
 
     /** @return array{suffix: string, fillable: array<array-key, string>, casts: array<array-key, string>} */
@@ -63,14 +67,21 @@ class ModelGenerator extends Generator
         $filename  = $this->getModel() . $this->modelSuffix();
         $extension = $this->extension($path);
 
-        return $directory . '/' . $filename . '.' . $extension;
+        if (! preg_match('/\A[a-z_\x80-\xff][a-z0-9_\x80-\xff]*\z/i', $filename)) {
+            throw new ModelGenerationException("Invalid translation model name [$filename].");
+        }
+
+        $output = $directory . '/' . $filename . '.' . $extension;
+        app(ProjectPath::class)->resolve($output, $directory);
+
+        return $output;
     }
 
     /** @return array<array-key, string> */
     protected function getFillable(): array
     {
         return array_map(
-            fn (string $attribute): string => $this->pad(sprintf($this->fillable, $attribute), $this->fillablePad),
+            fn (string $attribute): string => $this->pad(sprintf($this->fillable, TemplateService::quote($attribute)), $this->fillablePad),
             $this->columns
         );
     }
@@ -79,7 +90,7 @@ class ModelGenerator extends Generator
     protected function getCasts(): array
     {
         return array_map(
-            fn (string $attribute): string => $this->pad(sprintf($this->casts, $attribute), $this->castsPad),
+            fn (string $attribute): string => $this->pad(sprintf($this->casts, TemplateService::quote($attribute)), $this->castsPad),
             $this->columns
         );
     }

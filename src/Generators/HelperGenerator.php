@@ -6,12 +6,14 @@ namespace LaravelLang\Models\Generators;
 
 use Illuminate\Support\Str;
 use LaravelLang\Config\Services\ModelLangConfig;
+use LaravelLang\Filesystem\ProjectPath;
 
 use function array_filter;
 use function array_map;
 use function hash;
 use function mb_strtolower;
 use function sprintf;
+use function str_replace;
 
 class HelperGenerator extends Generator
 {
@@ -33,14 +35,18 @@ class HelperGenerator extends Generator
 
     protected function filename(): string
     {
-        return app(ModelLangConfig::class)->helpers . '/_ide_helper_models_' . $this->getHash() . '.php';
+        $directory = app(ModelLangConfig::class)->helpers;
+        $path      = $directory . '/_ide_helper_models_' . $this->getHash() . '.php';
+        app(ProjectPath::class)->resolve($path, $directory);
+
+        return $path;
     }
 
     /** @return array<array-key, string> */
     protected function getProperties(): array
     {
         return array_map(
-            fn (string $attribute): string => sprintf($this->properties, $attribute),
+            fn (string $attribute): string => sprintf($this->properties, str_replace(['*/', "\r", "\n"], ['* /', ' ', ' '], $attribute)),
             $this->getTranslatable()
         );
     }

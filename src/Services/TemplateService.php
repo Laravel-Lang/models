@@ -5,19 +5,24 @@ declare(strict_types=1);
 namespace LaravelLang\Models\Services;
 
 use function sprintf;
-use function str_replace;
+use function strtr;
 
 class TemplateService
 {
+    public static function quote(string $value): string
+    {
+        return "'" . strtr($value, ['\\' => '\\\\', "'" => "\\'"]) . "'";
+    }
+
     /** @param array<array-key, string> $data */
     public static function replaceFormat(string $template, array $data, string $format): string
     {
-        foreach ($data as $key => $value) {
-            $replace = sprintf($format, $key);
+        $replacements = [];
 
-            $template = str_replace($replace, $value, $template);
+        foreach ($data as $key => $value) {
+            $replacements[sprintf($format, $key)] = $value;
         }
 
-        return $template;
+        return strtr($template, $replacements);
     }
 }

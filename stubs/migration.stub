@@ -10,11 +10,11 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
-        Schema::create('{{table}}', function (Blueprint $table) {
+        Schema::create({{table}}, function (Blueprint $table) {
             $table->id();
 
             $table->foreignIdFor({{model}}::class, 'item_id')
-                ->constrained('{{baseTable}}')
+                ->constrained({{baseTable}})
                 ->cascadeOnDelete();
 
             $table->string('locale');
@@ -27,6 +27,6 @@ return new class extends Migration {
 
     public function down(): void
     {
-        Schema::dropIfExists('{{table}}');
+        Schema::dropIfExists({{table}});
     }
 };

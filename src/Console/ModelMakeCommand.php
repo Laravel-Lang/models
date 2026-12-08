@@ -10,7 +10,9 @@ use Illuminate\Support\Str;
 use LaravelLang\Config\Services\ModelLangConfig;
 use LaravelLang\Exceptions\InvalidModelCommandInputException;
 use LaravelLang\Exceptions\ModelGenerationException;
+use LaravelLang\Exceptions\SourcePathException;
 use LaravelLang\Filesystem\Filesystem;
+use LaravelLang\Filesystem\ProjectPath;
 use LaravelLang\Models\Eloquent\Translation;
 use LaravelLang\Models\Generators\HelperGenerator;
 use LaravelLang\Models\Generators\MigrationGenerator;
@@ -23,7 +25,6 @@ use ReflectionClass;
 
 use function array_filter;
 use function array_merge;
-use function class_exists;
 use function in_array;
 use function is_a;
 use function is_array;
@@ -45,13 +46,24 @@ final class ModelMakeCommand extends Command
 
     public function __invoke(Filesystem $filesystem): int
     {
+        try {
+            return $this->generate($filesystem);
+        } catch (ModelGenerationException|ParseError|SourcePathException $exception) {
+            error($exception->getMessage());
+
+            return self::FAILURE;
+        }
+    }
+
+    protected function generate(Filesystem $filesystem): int
+    {
         if (! $model = $this->model()) {
             error('A model class name is required.');
 
             return self::FAILURE;
         }
 
-        if (! is_a($model, Model::class, true)) {
+        if (! ClassMapService::load($model) || ! is_a($model, Model::class, true)) {
             error("The model at `$model` namespace was not found.");
 
             return self::FAILURE;
@@ -64,7 +76,7 @@ final class ModelMakeCommand extends Command
         }
 
         $translation = $model . app(ModelLangConfig::class)->suffix;
-        $existing    = class_exists($translation);
+        $existing    = ClassMapService::load($translation);
 
         if ($existing && ! is_a($translation, Translation::class, true)) {
             warning('The specified model already has a translation repository.');
@@ -74,30 +86,26 @@ final class ModelMakeCommand extends Command
 
         $columns = $this->columns($existing ? (new $translation)->translatable() : null);
 
-        try {
-            $this->validateColumns($columns);
+        $this->validateColumns($columns);
 
-            $generator = new ModelGenerator($model, $columns, $filesystem);
-            $companion = $generator->output();
+        $generator = new ModelGenerator($model, $columns, $filesystem);
+        $companion = $generator->output();
 
-            if ($existing && realpath((string) (new ReflectionClass($translation))->getFileName()) !== realpath($companion[0])) {
-                throw new ModelGenerationException('The specified model already has a translation repository.');
-            }
+        $paths = app(ProjectPath::class);
 
-            $parent = new ParentGenerator($model, [], $filesystem);
-            $source = $parent->output();
-
-            ModelGenerationService::publish([
-                (new MigrationGenerator($model, $columns, $filesystem))->output(),
-                (new HelperGenerator(ltrim($model, '\\'), $columns, $filesystem))->output(),
-                $companion,
-                $source,
-            ], $source[0], $parent->original());
-        } catch (ModelGenerationException|ParseError $exception) {
-            error($exception->getMessage());
-
-            return self::FAILURE;
+        if ($existing && $paths->resolve((string) (new ReflectionClass($translation))->getFileName()) !== $paths->resolve($companion[0])) {
+            throw new ModelGenerationException('The specified model already has a translation repository.');
         }
+
+        $parent = new ParentGenerator($model, [], $filesystem);
+        $source = $parent->output();
+
+        ModelGenerationService::publish([
+            (new MigrationGenerator($model, $columns, $filesystem))->output(),
+            (new HelperGenerator(ltrim($model, '\\'), $columns, $filesystem))->output(),
+            $companion,
+            $source,
+        ], $source[0], $parent->original());
 
         if (! $existing) {
             $generator->load($companion[0]);
