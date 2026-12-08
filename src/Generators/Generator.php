@@ -124,6 +124,10 @@ abstract class Generator
      */
     protected function modelInstance(string $class, string $expected): Model
     {
+        if (! ClassMapService::load($class)) {
+            throw new InvalidModelClassException($class, $expected);
+        }
+
         $model = $this->registry[$class] ?? new $class;
 
         if (! $model instanceof $expected) {

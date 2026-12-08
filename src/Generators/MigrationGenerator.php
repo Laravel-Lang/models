@@ -4,42 +4,66 @@ declare(strict_types=1);
 
 namespace LaravelLang\Models\Generators;
 
+use DirectoryIterator;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 use LaravelLang\Exceptions\ModelGenerationException;
+use LaravelLang\Filesystem\ProjectPath;
+use LaravelLang\Models\Services\TemplateService;
 
 use function array_map;
-use function count;
 use function database_path;
-use function glob;
+use function is_dir;
+use function preg_match;
 use function sprintf;
+use function str_ends_with;
 
 class MigrationGenerator extends Generator
 {
     protected string $stub = __DIR__ . '/../../stubs/migration.stub';
 
-    protected string $column = '            $table->string(\'%s\')->nullable();';
+    protected string $column = '            $table->string(%s)->nullable();';
 
     /** @return array{baseTable: string, table: string, columns: array<array-key, string>} */
     protected function data(): array
     {
         return [
-            'baseTable' => $this->getBaseTable(),
-            'table'     => $this->getTable(),
+            'baseTable' => TemplateService::quote($this->getBaseTable()),
+            'table'     => TemplateService::quote($this->getTable()),
             'columns'   => $this->getColumns(),
         ];
     }
 
     protected function filename(): string
     {
-        $table      = $this->getTable();
-        $migrations = glob(database_path("migrations/*_create_{$table}_table.php")) ?: [];
+        $table = $this->getTable();
 
-        if (count($migrations) > 1) {
-            throw new ModelGenerationException("Multiple translation migrations already exist for table [$table].");
+        if (! preg_match('/\A[a-z0-9_\x80-\xff]+\z/i', $table)) {
+            throw new ModelGenerationException("Invalid translation table name [$table].");
         }
 
-        return $migrations[0] ?? database_path(sprintf('migrations/%s_create_%s_table.php', $this->now(), $table));
+        $paths     = app(ProjectPath::class);
+        $directory = $paths->resolve(database_path('migrations'));
+        $suffix    = "_create_{$table}_table.php";
+        $migration = null;
+
+        if (is_dir($directory)) {
+            foreach (new DirectoryIterator($directory) as $entry) {
+                if (! str_ends_with($entry->getFilename(), $suffix)) {
+                    continue;
+                }
+
+                $paths->resolve($entry->getPathname(), $directory);
+
+                if ($migration !== null) {
+                    throw new ModelGenerationException("Multiple translation migrations already exist for table [$table].");
+                }
+
+                $migration = $entry->getPathname();
+            }
+        }
+
+        return $migration ?? $directory . '/' . $this->now() . $suffix;
     }
 
     protected function getTable(): string
@@ -56,7 +80,7 @@ class MigrationGenerator extends Generator
     /** @return array<array-key, string> */
     protected function getColumns(): array
     {
-        return array_map(fn (string $attribute): string => sprintf($this->column, $attribute), $this->columns);
+        return array_map(fn (string $attribute): string => sprintf($this->column, TemplateService::quote($attribute)), $this->columns);
     }
 
     protected function now(): string

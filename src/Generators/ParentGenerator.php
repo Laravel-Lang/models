@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace LaravelLang\Models\Generators;
 
 use LaravelLang\Exceptions\UnknownModelPathException;
+use LaravelLang\Filesystem\ProjectPath;
 use LaravelLang\Models\HasTranslations;
+use LaravelLang\Models\Services\ClassMapService;
 use LaravelLang\Models\Services\ClassUsesService;
 use PhpToken;
 use ReflectionClass;
 
 use function array_filter;
 use function array_values;
-use function class_exists;
 use function is_string;
-use function realpath;
 use function str_contains;
 use function str_starts_with;
 use function strcasecmp;
@@ -56,10 +56,11 @@ class ParentGenerator extends Generator
     protected function attach(): string
     {
         $class = $this->getFqn();
-        $model = class_exists($class) ? new ReflectionClass($class) : null;
+        $model = ClassMapService::load($class) ? new ReflectionClass($class) : null;
         $file  = $model?->getFileName();
+        $paths = app(ProjectPath::class);
 
-        if ($model === null || ! is_string($file) || realpath($file) !== realpath($this->path())) {
+        if ($model === null || ! is_string($file) || $paths->resolve($file) !== $paths->resolve($this->path())) {
             throw new UnknownModelPathException($this->model);
         }
 
@@ -115,6 +116,6 @@ class ParentGenerator extends Generator
 
     protected function wasAttached(): bool
     {
-        return ClassUsesService::usesTrait($this->getFqn(), HasTranslations::class);
+        return ClassMapService::load($this->getFqn()) && ClassUsesService::usesTrait($this->getFqn(), HasTranslations::class);
     }
 }
