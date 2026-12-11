@@ -44,6 +44,7 @@
         "laravel-lang/locale-list": "self.version",
         "laravel-lang/locale-names": "self.version",
         "laravel-lang/locales": "self.version",
+        "laravel-lang/translator": "self.version",
         "symfony/polyfill-php86": "^1.43"
     },
     "minimum-stability": "stable",

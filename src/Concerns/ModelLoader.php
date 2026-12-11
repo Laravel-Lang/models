@@ -7,11 +7,14 @@ namespace LaravelLang\Models\Concerns;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Events\NullDispatcher;
 use Illuminate\Support\Collection;
+use LaravelLang\Config\Services\ModelLangConfig;
 use LaravelLang\Exceptions\TranslationSaveRejectedException;
 use LaravelLang\Models\Eloquent\Translation;
+use LaravelLang\Models\Services\AutoTranslationService;
 use LaravelLang\Models\Services\RelationService;
 use Throwable;
 
+use function app;
 use function array_key_exists;
 use function get_object_vars;
 use function in_array;
@@ -106,6 +109,14 @@ trait ModelLoader
         }
     }
 
+    /** @param array<array-key, mixed> $options */
+    public function saveWithoutTranslate(array $options = []): bool
+    {
+        $options['auto_translate'] = false;
+
+        return $this->save($options);
+    }
+
     public function initializeModelLoader(): void
     {
         if (isset($this->with['translations'])) {
@@ -117,6 +128,22 @@ trait ModelLoader
         }
 
         $this->with[] = 'translations';
+    }
+
+    /** @param array<array-key, mixed> $options */
+    protected function finishSave(array $options)
+    {
+        $dispatcher = static::getEventDispatcher();
+
+        if (($options['auto_translate'] ?? true)
+            && $dispatcher !== null
+            && ! $dispatcher instanceof NullDispatcher
+            && app(ModelLangConfig::class)->autoTranslate
+        ) {
+            app(AutoTranslationService::class)->translate($this->translations, $this->setTranslation(...));
+        }
+
+        parent::finishSave($options);
     }
 
     protected function fireModelEvent($event, $halt = true)
